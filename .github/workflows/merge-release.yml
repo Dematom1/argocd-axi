@@ -79,7 +79,7 @@ jobs:
               const number = candidates[0].number;
               const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
               if (!eligible(pr)) {
-                await report('No merge: release PR identity changed.');
+                await hold('No merge: release PR identity changed.');
                 return;
               }
               const sha = pr.head.sha;
@@ -109,7 +109,7 @@ jobs:
               // rulesets and mergeability. Never bypass or change those policies.
               const { data: current } = await github.rest.pulls.get({ ...repo, pull_number: number });
               if (!eligible(current) || current.head.sha !== sha) {
-                await report('No merge: release PR identity or head changed during check inspection.');
+                await hold('No merge: release PR identity or head changed during check inspection; run again.');
                 return;
               }
               if (current.mergeable !== true || current.mergeable_state !== 'clean') {
