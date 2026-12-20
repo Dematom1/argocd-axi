@@ -97,7 +97,7 @@ jobs:
         run: echo "Exempt - release App PR. no-mistakes did not run; this is not contributor validation." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Verify no-mistakes signature and pipeline attestation in PR body
         if: ${{ needs.classify.outputs.release == 'false' }}
-        uses: kunchenguid/no-mistakes/.github/actions/require-no-mistakes@f6441c96c352a18b9cadcaef6b6c7017e9ac3970 # v1.80.1
+        uses: kunchenguid/no-mistakes/.github/actions/require-no-mistakes@5732d1ed88a1572fa6115d6ede5d69bfec097946 # v1.106.1
         with:
           exempt-authors: dependabot[bot]
 
