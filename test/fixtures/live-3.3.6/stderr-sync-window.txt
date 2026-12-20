@@ -1,0 +1,1 @@
+{"level":"fatal","msg":"rpc error: code = PermissionDenied desc = cannot sync: blocked by sync window","time":"2026-12-20T15:05:16-06:00"}

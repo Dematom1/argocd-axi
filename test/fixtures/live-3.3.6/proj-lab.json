@@ -1,0 +1,42 @@
+{
+  "metadata": {
+    "name": "lab",
+    "namespace": "argocd",
+    "generation": 1,
+    "creationTimestamp": "2026-12-20T21:04:51Z",
+    "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"argoproj.io/v1alpha1\",\"kind\":\"AppProject\",\"metadata\":{\"annotations\":{},\"name\":\"lab\",\"namespace\":\"argocd\"},\"spec\":{\"clusterResourceWhitelist\":[{\"group\":\"*\",\"kind\":\"*\"}],\"destinations\":[{\"namespace\":\"*\",\"server\":\"https://kubernetes.default.svc\"}],\"orphanedResources\":{\"warn\":true},\"sourceRepos\":[\"*\"],\"syncWindows\":[{\"applications\":[\"blocked\"],\"duration\":\"1h\",\"kind\":\"deny\",\"manualSync\":false,\"schedule\":\"* * * * *\"}]}}\n"
+    }
+  },
+  "spec": {
+    "sourceRepos": [
+      "*"
+    ],
+    "destinations": [
+      {
+        "server": "https://kubernetes.default.svc",
+        "namespace": "*"
+      }
+    ],
+    "clusterResourceWhitelist": [
+      {
+        "group": "*",
+        "kind": "*"
+      }
+    ],
+    "orphanedResources": {
+      "warn": true
+    },
+    "syncWindows": [
+      {
+        "kind": "deny",
+        "schedule": "* * * * *",
+        "duration": "1h",
+        "applications": [
+          "blocked"
+        ]
+      }
+    ]
+  },
+  "status": {}
+}

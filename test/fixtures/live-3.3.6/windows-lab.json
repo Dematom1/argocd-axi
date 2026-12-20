@@ -1,0 +1,10 @@
+[
+  {
+    "kind": "deny",
+    "schedule": "* * * * *",
+    "duration": "1h",
+    "applications": [
+      "blocked"
+    ]
+  }
+]

@@ -1,0 +1,169 @@
+{
+  "metadata": {
+    "name": "guestbook",
+    "namespace": "argocd",
+    "generation": 11,
+    "creationTimestamp": "2026-12-20T21:04:52Z"
+  },
+  "spec": {
+    "source": {
+      "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+      "path": "guestbook"
+    },
+    "destination": {
+      "server": "https://kubernetes.default.svc",
+      "namespace": "guestbook"
+    },
+    "project": "lab",
+    "syncPolicy": {
+      "syncOptions": [
+        "CreateNamespace=true"
+      ]
+    }
+  },
+  "status": {
+    "resources": [
+      {
+        "version": "v1",
+        "kind": "Service",
+        "namespace": "guestbook",
+        "name": "guestbook-ui",
+        "status": "Synced",
+        "health": {
+          "status": "Healthy"
+        }
+      },
+      {
+        "group": "apps",
+        "version": "v1",
+        "kind": "Deployment",
+        "namespace": "guestbook",
+        "name": "guestbook-ui",
+        "status": "OutOfSync",
+        "health": {
+          "status": "Healthy"
+        }
+      }
+    ],
+    "sync": {
+      "status": "OutOfSync",
+      "comparedTo": {
+        "source": {
+          "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+          "path": "guestbook"
+        },
+        "destination": {
+          "server": "https://kubernetes.default.svc",
+          "namespace": "guestbook"
+        }
+      },
+      "revision": "8088f4c0d970abb09e250248cc97e35623447cb5"
+    },
+    "health": {
+      "status": "Healthy",
+      "lastTransitionTime": "2026-12-20T21:05:07Z"
+    },
+    "history": [
+      {
+        "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+        "deployedAt": "2026-12-20T21:04:54Z",
+        "id": 0,
+        "source": {
+          "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+          "path": "guestbook"
+        },
+        "deployStartedAt": "2026-12-20T21:04:53Z",
+        "initiatedBy": {
+          "username": "admin"
+        }
+      }
+    ],
+    "conditions": [
+      {
+        "type": "OrphanedResourceWarning",
+        "message": "Application has 1 orphaned resources",
+        "lastTransitionTime": "2026-12-20T21:04:54Z"
+      }
+    ],
+    "reconciledAt": "2026-12-20T21:04:54Z",
+    "operationState": {
+      "operation": {
+        "sync": {
+          "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+          "syncStrategy": {
+            "hook": {}
+          },
+          "source": {
+            "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+            "path": "guestbook"
+          },
+          "syncOptions": [
+            "CreateNamespace=true"
+          ]
+        },
+        "initiatedBy": {
+          "username": "admin"
+        },
+        "retry": {}
+      },
+      "phase": "Succeeded",
+      "message": "successfully synced (all tasks run)",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "",
+            "version": "v1",
+            "kind": "Namespace",
+            "namespace": "",
+            "name": "guestbook",
+            "status": "Synced",
+            "message": "namespace/guestbook created",
+            "hookPhase": "Running",
+            "syncPhase": "PreSync"
+          },
+          {
+            "group": "",
+            "version": "v1",
+            "kind": "Service",
+            "namespace": "guestbook",
+            "name": "guestbook-ui",
+            "status": "Synced",
+            "message": "service/guestbook-ui created",
+            "hookPhase": "Running",
+            "syncPhase": "Sync"
+          },
+          {
+            "group": "apps",
+            "version": "v1",
+            "kind": "Deployment",
+            "namespace": "guestbook",
+            "name": "guestbook-ui",
+            "status": "Synced",
+            "message": "deployment.apps/guestbook-ui created",
+            "hookPhase": "Running",
+            "syncPhase": "Sync",
+            "images": [
+              "gcr.io/google-samples/gb-frontend:v5"
+            ]
+          }
+        ],
+        "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+        "source": {
+          "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+          "path": "guestbook"
+        }
+      },
+      "startedAt": "2026-12-20T21:04:53Z",
+      "finishedAt": "2026-12-20T21:04:54Z"
+    },
+    "sourceType": "Directory",
+    "summary": {
+      "images": [
+        "gcr.io/google-samples/gb-frontend:v5"
+      ]
+    },
+    "resourceHealthSource": "appTree",
+    "controllerNamespace": "argocd",
+    "sourceHydrator": {}
+  }
+}
