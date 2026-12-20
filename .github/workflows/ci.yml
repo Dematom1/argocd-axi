@@ -3,6 +3,10 @@ name: ci
 on:
   push:
     branches: [main]
+  # Weekly run on main: catches breakage from runner images, Node releases and
+  # dependencies that changed while nothing was pushed.
+  schedule:
+    - cron: "0 7 * * 3" # Wednesday 07:00 UTC
   pull_request:
     # labeled/unlabeled let adding full-ci start the suite and removing it
     # revoke the go-ahead. Title and body edits never rerun CI.
@@ -26,7 +30,7 @@ permissions:
 # never cancels a running suite. Every other PR event shares one group per PR,
 # so a new head, or removing full-ci, cancels the superseded run.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ (github.event_name == 'push' && github.sha) || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-ci' && github.run_id) || github.event.pull_request.number }}
+  group: ci-${{ github.event_name }}-${{ ((github.event_name == 'push' || github.event_name == 'schedule') && github.sha) || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-ci' && github.run_id) || github.event.pull_request.number }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-ci') }}
 
 jobs:
@@ -42,7 +46,7 @@ jobs:
       - id: gate
         env:
           UNRELATED_LABEL: ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-ci' }}
-          FULL: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FULL: ${{ github.event_name == 'push' || github.event_name == 'schedule' || github.event.pull_request.head.repo.full_name == github.repository || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
           echo "unrelated-label=$UNRELATED_LABEL" >> "$GITHUB_OUTPUT"
           echo "full=$FULL" >> "$GITHUB_OUTPUT"
@@ -59,8 +63,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm

@@ -27,8 +27,8 @@ jobs:
   merge:
     runs-on: ubuntu-latest
     steps:
-      # v2.2.2; same App and repository scope as release-please.yml.
-      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+      # v3.5.0; same App and repository scope as release-please.yml.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
@@ -49,13 +49,23 @@ jobs:
             const repo = context.repo;
             const report = async message => {
               core.info(message);
-              await core.summary.addHeading('Weekly release merge').addRaw(message).write();
+              await core.summary.addHeading('Release merge').addRaw(message).write();
             };
             const eligible = pr => pr.state === 'open' && !pr.draft &&
               pr.base.ref === 'main' && pr.head.repo?.full_name === `${repo.owner}/${repo.repo}` &&
               pr.head.ref.startsWith('release-please--') &&
               /^chore\(main\): release(?:\s|$)/.test(pr.title) &&
               pr.user.type === 'Bot' && pr.user.login === process.env.RELEASE_AUTHOR;
+            // A release PR that sat unmergeable for over a week must turn the run
+            // red: a green run that merged nothing hid a blocked release for weeks.
+            const STALE_DAYS = 7;
+            const hold = async (pr, message) => {
+              await report(message);
+              const days = (Date.now() - Date.parse(pr.created_at)) / 86_400_000;
+              if (days > STALE_DAYS) {
+                core.setFailed(`Release PR #${pr.number} has been open ${Math.floor(days)} days and cannot merge: ${message}`);
+              }
+            };
             try {
               const prs = await github.paginate(github.rest.pulls.list, {
                 ...repo, state: 'open', base: 'main', per_page: 100,
@@ -80,7 +90,7 @@ jobs:
               });
               const statuses = combined.statuses;
               if (combined.total_count > statuses.length) {
-                await report(`No merge for ${pr.html_url} at ${sha}: commit status results are incomplete (${statuses.length}/${combined.total_count}).`);
+                await hold(pr, `No merge for ${pr.html_url} at ${sha}: commit status results are incomplete (${statuses.length}/${combined.total_count}).`);
                 return;
               }
               // GitHub treats neutral/skipped checks as passing (the release
@@ -89,7 +99,7 @@ jobs:
                 !['success', 'neutral', 'skipped'].includes(check.conclusion));
               const badStatuses = statuses.filter(status => status.state !== 'success');
               if (checks.length + statuses.length === 0 || badChecks.length || badStatuses.length) {
-                await report(`No merge for ${pr.html_url} at ${sha}: checks missing, pending or failing.\n` +
+                await hold(pr, `No merge for ${pr.html_url} at ${sha}: checks missing, pending or failing.\n` +
                   [...badChecks.map(c => `${c.name}: ${c.status}/${c.conclusion}`),
                     ...badStatuses.map(s => `${s.context}: ${s.state}`)].join('\n'));
                 return;
@@ -102,7 +112,7 @@ jobs:
                 return;
               }
               if (current.mergeable !== true || current.mergeable_state !== 'clean') {
-                await report(`No merge for ${pr.html_url} at ${sha}: GitHub mergeable=${current.mergeable}, mergeable_state=${current.mergeable_state}; required checks may be missing or repository rules may block merging.`);
+                await hold(pr, `No merge for ${pr.html_url} at ${sha}: GitHub mergeable=${current.mergeable}, mergeable_state=${current.mergeable_state}; required checks may be missing or repository rules may block merging.`);
                 return;
               }
               if (process.env.DRY_RUN !== 'false') {

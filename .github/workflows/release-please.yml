@@ -3,6 +3,12 @@ name: release-please
 on:
   push:
     branches: [main]
+  # Heals a push-triggered run that failed on a GitHub error: nothing else
+  # would retry it until the next push to main. A release created here is
+  # published only when the tag is main's head (the build job refuses any
+  # other commit); otherwise recover with workflow_dispatch on the tag.
+  schedule:
+    - cron: "0 6 * * 1" # Monday 06:00 UTC, before the release merge job.
   # Recovery path: re-publish an existing release tag whose publish failed.
   workflow_dispatch:
     inputs:
@@ -20,7 +26,7 @@ permissions:
 
 jobs:
   release-please:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name != 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the release tag and GitHub release
@@ -39,8 +45,7 @@ jobs:
             exit 1
           fi
 
-      # v2.2.2
-      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: release-app-token
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
@@ -50,7 +55,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
           token: ${{ steps.release-app-token.outputs.token }}
@@ -88,7 +93,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: refs/tags/${{ inputs.tag || needs.release-please.outputs.tag_name }}
           persist-credentials: false
@@ -110,7 +115,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
@@ -132,7 +137,7 @@ jobs:
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
           echo "spec=$spec" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package
           path: ${{ steps.pack.outputs.tarball }}
@@ -148,7 +153,7 @@ jobs:
     permissions:
       id-token: write # npm trusted publishing and provenance
     steps:
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           registry-url: "https://registry.npmjs.org"
@@ -167,7 +172,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package
 

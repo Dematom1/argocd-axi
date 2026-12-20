@@ -51,9 +51,9 @@ CodeRabbit reviews each pull request. Its findings are advisory: the maintainer 
 
 ## 6. Merge
 
-The maintainer approves each CI authorization, public comment, close and merge individually; there is no standing delegation. A pull request merges only with green required checks on its current head, resolved review conversations, an accepted scope and, for **new-default**, an explicit decision. When only CI authorization, review or the merge decision remains, the maintainer is the next actor; you do not need to rerun your pipeline to wait.
+The maintainer approves each CI authorization, public comment, close and merge individually, with one standing exception: a Dependabot pull request for a patch or minor update merges itself once every required check is green on its current head. Major updates, and any Dependabot pull request that is red, wait for the maintainer. A pull request merges only with green required checks on its current head, resolved review conversations, an accepted scope and, for **new-default**, an explicit decision. When only CI authorization, review or the merge decision remains, the maintainer is the next actor; you do not need to rerun your pipeline to wait.
 
-Releases are separate. release-please turns conventional commits on `main` into a release pull request, which a weekly workflow merges once it is green.
+Releases are separate. release-please turns conventional commits on `main` into a release pull request, which a scheduled workflow merges once it is green: on the first Monday of each month, or on request for an urgent fix by running the "Release merge" workflow by hand. A release pull request that stays unmergeable for more than 7 days turns that workflow red. Every release is still approved by the maintainer when it is staged on npm.
 
 ## 7. Local checks and test safety
 
