@@ -61,14 +61,16 @@ real pass ran against a disposable Argo CD 3.3.6 on kind and found:
   ("token is expired"); the CLI maps them to `REFUSED` and `AUTH_EXPIRED`;
 - `--info initiated-by=argocd-axi` is accepted under restricted RBAC.
 
-The fixtures recorded there live in `test/fixtures/live-3.3.6/` and are
+The fixtures recorded there live in `test/fixtures/live/` (`ARGOCD_VERSION` names the release) and are
 exercised by `test/live-fixtures.test.ts`.
 
-The pass repeats quarterly, and after any Argo CD major or minor release the
-CLI claims to support, with `node test/live-lab.mjs --version <tag> --record`
-(see CONTRIBUTING.md). It leases or creates a kind cluster, installs Argo CD,
-checks the five items above, rewrites the fixtures and deletes the cluster.
-A changed fixture in the diff is the signal to review the output shapes.
+The pass repeats quarterly, and after any Argo CD release the CLI claims to
+support, with `node test/live-lab.mjs --version <tag> --record` (see
+CONTRIBUTING.md). It leases or creates a kind cluster, installs Argo CD,
+checks the five items above, rewrites the fixtures in place and deletes the
+cluster. Times and counters are normalized, so an unchanged server leaves no
+diff; a changed fixture is the signal to review the output shapes, and
+`test/live-fixtures.test.ts` then runs against the new output.
 
 ## Tuning once instance facts are known
 

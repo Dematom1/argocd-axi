@@ -6,8 +6,10 @@
 //
 // Needs docker, kind, kubectl, the argocd CLI, jq-free network access to
 // github.com, and optionally `dibs` (used to lease and expire the cluster).
-// --record rewrites test/fixtures/live-<version>/ from what the server says.
-// The cluster, port-forward and scratch HOME are removed on exit unless --keep.
+// --record rewrites test/fixtures/live/ from what the server says, with times and
+// counters normalized so an unchanged server leaves no diff.
+// The cluster, port-forward and scratch HOME are removed on exit unless --keep;
+// if deleting the cluster fails they are kept and the script exits 1.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -23,12 +25,9 @@ const version = args.includes("--version")
   : "v3.3.6";
 const record = flag("--record");
 const keep = flag("--keep");
-const fixtureDir = join(
-  root,
-  "test",
-  "fixtures",
-  `live-${version.replace(/^v/, "")}`,
-);
+// One fixed folder: the test reads it, and a changed file in the diff after a
+// re-record is the signal that Argo CD's output shape moved.
+const fixtureDir = join(root, "test", "fixtures", "live");
 const port = 18000 + Math.floor(Math.random() * 1000);
 const work = mkdtempSync(join(tmpdir(), "argocd-axi-live-lab-"));
 const home = join(work, "home");
@@ -449,6 +448,15 @@ spec:
       delete app.metadata.resourceVersion;
       return app;
     };
+    // Timestamps carry the run time and the maintainer's UTC offset; the
+    // generation counter and token issue times differ on every run.
+    const normalize = (text) =>
+      text
+        .replace(
+          /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)/g,
+          "2026-01-01T00:00:00Z",
+        )
+        .replace(/"generation": \d+/g, '"generation": 1');
     const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
     const files = {
       "app-guestbook.json": json(strip(get)),
@@ -469,8 +477,9 @@ spec:
       "stderr-expired-session.txt": expiredErr,
       "stderr-rbac-denied.txt": rbacErr,
     };
+    files["ARGOCD_VERSION"] = `${version}\n`;
     for (const [file, text] of Object.entries(files))
-      writeFileSync(join(fixtureDir, file), text);
+      writeFileSync(join(fixtureDir, file), normalize(text));
     console.log(
       `recorded ${Object.keys(files).length} fixtures in ${fixtureDir}`,
     );

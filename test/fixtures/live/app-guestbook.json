@@ -2,8 +2,8 @@
   "metadata": {
     "name": "guestbook",
     "namespace": "argocd",
-    "generation": 11,
-    "creationTimestamp": "2026-12-20T21:04:52Z"
+    "generation": 1,
+    "creationTimestamp": "2026-01-01T00:00:00Z"
   },
   "spec": {
     "source": {
@@ -61,18 +61,18 @@
     },
     "health": {
       "status": "Healthy",
-      "lastTransitionTime": "2026-12-20T21:05:07Z"
+      "lastTransitionTime": "2026-01-01T00:00:00Z"
     },
     "history": [
       {
         "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
-        "deployedAt": "2026-12-20T21:04:54Z",
+        "deployedAt": "2026-01-01T00:00:00Z",
         "id": 0,
         "source": {
           "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
           "path": "guestbook"
         },
-        "deployStartedAt": "2026-12-20T21:04:53Z",
+        "deployStartedAt": "2026-01-01T00:00:00Z",
         "initiatedBy": {
           "username": "admin"
         }
@@ -82,10 +82,10 @@
       {
         "type": "OrphanedResourceWarning",
         "message": "Application has 1 orphaned resources",
-        "lastTransitionTime": "2026-12-20T21:04:54Z"
+        "lastTransitionTime": "2026-01-01T00:00:00Z"
       }
     ],
-    "reconciledAt": "2026-12-20T21:04:54Z",
+    "reconciledAt": "2026-01-01T00:00:00Z",
     "operationState": {
       "operation": {
         "sync": {
@@ -153,8 +153,8 @@
           "path": "guestbook"
         }
       },
-      "startedAt": "2026-12-20T21:04:53Z",
-      "finishedAt": "2026-12-20T21:04:54Z"
+      "startedAt": "2026-01-01T00:00:00Z",
+      "finishedAt": "2026-01-01T00:00:00Z"
     },
     "sourceType": "Directory",
     "summary": {

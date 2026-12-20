@@ -9,7 +9,7 @@ import { makeHome, ROOT, runCli } from "./helpers.js";
  * a disposable Argo CD v3.3.6 on kind by `test/live-lab.mjs`; the tests prove
  * the CLI reads real argocd output, not only hand-written fixtures.
  */
-const LIVE = join(ROOT, "test", "fixtures", "live-3.3.6");
+const LIVE = join(ROOT, "test", "fixtures", "live");
 const live = (file: string) => join(LIVE, file);
 const stderrOf = (file: string) => readFileSync(live(file), "utf8");
 
@@ -27,7 +27,6 @@ const reads = [
   {
     argv: ["app", "diff", "guestbook"],
     stdoutFile: live("diff-guestbook.txt"),
-    exit: 1,
   },
   {
     argv: ["app", "resources", "guestbook", "--orphaned"],
@@ -57,6 +56,14 @@ describe("recorded from real Argo CD 3.3.6", () => {
     });
     expect(stdout).toContain("count: 1 resource differs");
     expect(stdout).toContain("Deployment,guestbook-ui,guestbook,modify");
+  });
+
+  it("reads the real diff section header when a revision is compared", async () => {
+    const { stdout } = await runCli(
+      ["apps", "diff", "guestbook", "--revision", "HEAD"],
+      { scenario: liveScenario(reads) },
+    );
+    expect(stdout).toContain("Deployment,guestbook-ui,guestbook");
   });
 
   it("reads the real orphaned-resources table", async () => {
@@ -103,7 +110,6 @@ describe("recorded from real Argo CD 3.3.6", () => {
         home,
         scenario: liveScenario([
           ...reads,
-          { argv: ["proj", "windows", "list"], stdout: "[]" },
           { argv: ["account", "can-i"], stdout: "yes\n" },
           {
             argv: ["app", "sync", "blocked"],
@@ -133,7 +139,7 @@ describe("recorded from real Argo CD 3.3.6", () => {
     expect(stdout).toContain("token is expired");
   });
 
-  it("reports an RBAC-denied get as FORBIDDEN", async () => {
+  it("reports an RBAC-denied permission error as FORBIDDEN", async () => {
     const { stdout, exitCode } = await runCli(["apps"], {
       scenario: liveScenario([
         {

@@ -2,8 +2,8 @@
   "metadata": {
     "name": "blocked",
     "namespace": "argocd",
-    "generation": 2,
-    "creationTimestamp": "2026-12-20T21:04:52Z"
+    "generation": 1,
+    "creationTimestamp": "2026-01-01T00:00:00Z"
   },
   "spec": {
     "source": {
@@ -61,9 +61,9 @@
     },
     "health": {
       "status": "Missing",
-      "lastTransitionTime": "2026-12-20T21:04:53Z"
+      "lastTransitionTime": "2026-01-01T00:00:00Z"
     },
-    "reconciledAt": "2026-12-20T21:04:52Z",
+    "reconciledAt": "2026-01-01T00:00:00Z",
     "sourceType": "Directory",
     "summary": {},
     "resourceHealthSource": "appTree",
