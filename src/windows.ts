@@ -41,7 +41,7 @@ const anyChar: CharTest = () => true;
 function parseGlob(pattern: string): GlobItem[] | undefined {
   const chars = [...pattern];
   let i = 0;
-  // Each open brace holds its finished alternatives and the one being read.
+  // Each open brace holds its finished alternatives and the sequence it sits in.
   const stack: Array<{ options: GlobItem[][]; current: GlobItem[] }> = [];
   let current: GlobItem[] = [];
   while (i < chars.length) {
