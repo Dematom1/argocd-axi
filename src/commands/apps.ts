@@ -1694,21 +1694,26 @@ export async function appsSync(args: string[]): Promise<string> {
       [project, "-o", "json"],
       options,
     )) ?? [];
-  const preview = [
-    diff,
-    encodeObject({
-      // Argo CD matches metadata.name; the argument may be namespace/name.
-      syncWindows: windowsForApp(windows, {
-        name: appName(app),
-        destination: app.spec?.destination,
-      }),
-    }),
-  ];
+  // Windows are matched only for the preview: a confirmed sync leaves the
+  // decision to the server and must not wait on local pattern matching.
   if (!confirm)
-    return finishWrite(gate, preview, [
-      "No changes made; add --confirm to sync",
-      ...(gate.mode === "preview" ? gate.help : []),
-    ]);
+    return finishWrite(
+      gate,
+      [
+        diff,
+        encodeObject({
+          // Argo CD matches metadata.name; the argument may be namespace/name.
+          syncWindows: windowsForApp(windows, {
+            name: appName(app),
+            destination: app.spec?.destination,
+          }),
+        }),
+      ],
+      [
+        "No changes made; add --confirm to sync",
+        ...(gate.mode === "preview" ? gate.help : []),
+      ],
+    );
   const permission = await runArgocd(
     "account can-i",
     ["sync", "applications", `${app.spec?.project ?? "default"}/${name}`],

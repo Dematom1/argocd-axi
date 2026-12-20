@@ -299,7 +299,20 @@ describe("windows that apply to an app (Matches)", () => {
     expect(app(["[f-h]uestbook"])).toBe(true);
     expect(app(["[!g]uestbook"])).toBe(false);
     expect(app(["guest[b-]ook"])).toBe(false);
-    expect(app(["{guestbook"])).toBe(false);
+    expect(app(["{guestbook"])).toBe(true);
+    expect(app(["guestbook\\"])).toBe(true);
+    expect(app(["[!]guestbook"])).toBe(false);
     expect(applies({ ...deny, clusters: ["https://*.svc"] })).toBe(true);
+  });
+
+  // A backtracking matcher took about 21 seconds on this pattern and name.
+  it("matches in bounded time however many wildcards a pattern has", () => {
+    const started = performance.now();
+    const app = { name: "a".repeat(63) };
+    const pattern = `${"*a".repeat(8)}b`;
+    expect(windowsForApp([{ ...deny, applications: [pattern] }], app)).toEqual(
+      [],
+    );
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
