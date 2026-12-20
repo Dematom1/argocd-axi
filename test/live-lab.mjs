@@ -90,19 +90,35 @@ function check(name, fn) {
   }
 }
 
+let cleanupFailed = false;
 function cleanup() {
   forward?.kill();
-  if (!keep) {
-    if (lease)
-      run("dibs", ["release", lease, "--confirm"], { allowFail: true });
-    else if (clusterName)
-      run("kind", ["delete", "cluster", "--name", clusterName], {
-        allowFail: true,
-      });
-    rmSync(work, { recursive: true, force: true });
-  } else console.log(`kept: ${work} (KUBECONFIG=${kubeconfig})`);
+  if (keep) return console.log(`kept: ${work} (KUBECONFIG=${kubeconfig})`);
+  const removal = lease
+    ? run("dibs", ["release", lease, "--confirm"], { allowFail: true })
+    : clusterName
+      ? run("kind", ["delete", "cluster", "--name", clusterName], {
+          allowFail: true,
+        })
+      : { status: 0 };
+  if (removal.status !== 0) {
+    // The kubeconfig in the scratch folder is the way back into the cluster.
+    cleanupFailed = true;
+    console.error(
+      `cluster deletion failed; kept ${work} (KUBECONFIG=${kubeconfig})\n${removal.stderr}`,
+    );
+    return;
+  }
+  rmSync(work, { recursive: true, force: true });
 }
-process.on("SIGINT", () => (cleanup(), process.exit(130)));
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+])
+  process.on(signal, () => (cleanup(), process.exit(code)));
+
+const sleepSync = (ms) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 async function main() {
   const dibs = run("dibs", ["--version"], { allowFail: true }).status === 0;
@@ -407,15 +423,20 @@ spec:
         ],
         { env: tokenEnv(token) },
       );
-      const info = kubectl([
-        "-n",
-        "argocd",
-        "get",
-        "app",
-        "guestbook",
-        "-o",
-        "jsonpath={.status.operationState.operation.info}",
-      ]).stdout;
+      // --async returns before the controller records the new operation.
+      let info = "";
+      for (let i = 0; i < 30 && !/"initiated-by"/.test(info); i++) {
+        if (i) sleepSync(1000);
+        info = kubectl([
+          "-n",
+          "argocd",
+          "get",
+          "app",
+          "guestbook",
+          "-o",
+          "jsonpath={.status.operationState.operation.info}",
+        ]).stdout;
+      }
       assert.match(info, /"initiated-by"/);
     },
   );
@@ -468,4 +489,4 @@ const failed = results.filter((r) => !r.ok);
 console.log(
   `${results.length - failed.length}/${results.length} checks passed`,
 );
-process.exit(failed.length ? 1 : 0);
+process.exit(failed.length || cleanupFailed ? 1 : 0);
