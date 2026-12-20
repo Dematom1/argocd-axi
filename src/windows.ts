@@ -14,7 +14,111 @@ export interface SyncWindow {
   clusters?: string[];
   manualSync?: boolean;
   timeZone?: string;
+  /** Argo CD's `andOperator`: an app must match every scope that is set. */
+  andOperator?: boolean;
   description?: string;
+}
+
+/** The fields of an Application that decide which project windows apply. */
+export interface WindowTarget {
+  name: string;
+  destination?: { server?: string; name?: string; namespace?: string };
+}
+
+// Escapes valid under the `u` flag both outside and inside a character class.
+const quote = (text: string) =>
+  text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&").replace(/-/g, "\\x2d");
+
+/**
+ * Translate a pattern the way github.com/gobwas/glob lexes it with no
+ * separators, which is how Argo CD compiles window scopes: `*` and `**` match
+ * anything, `?` one character, `[abc]`, `[!abc]`, `[a-z]` a class,
+ * `{a,b}` alternatives, `\` escapes. `,` and `}` are literal outside braces.
+ * Returns undefined for a pattern gobwas refuses to compile.
+ */
+function globRegExp(pattern: string): RegExp | undefined {
+  const chars = [...pattern];
+  let out = "";
+  let depth = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i] as string;
+    if (c === "\\") {
+      const next = chars[++i];
+      if (next === undefined) return undefined;
+      out += quote(next);
+    } else if (c === "*") out += "[\\s\\S]*";
+    else if (c === "?") out += "[\\s\\S]";
+    else if (c === "{") {
+      depth++;
+      out += "(?:";
+    } else if (c === "}" && depth > 0) {
+      depth--;
+      out += ")";
+    } else if (c === "," && depth > 0) out += "|";
+    else if (c === "[") {
+      let j = i + 1;
+      const not = chars[j] === "!";
+      if (not) j++;
+      let body = "";
+      if (chars[j + 1] === "-" && chars[j] !== undefined && chars[j + 2]) {
+        body = `${quote(chars[j] as string)}-${quote(chars[j + 2] as string)}`;
+        j += 3;
+      } else {
+        for (; j < chars.length && chars[j] !== "]"; j++) {
+          if (chars[j] === "\\") j++;
+          if (chars[j] === undefined) return undefined;
+          body += quote(chars[j] as string);
+        }
+      }
+      if (chars[j] !== "]" || body === "") return undefined;
+      out += `[${not ? "^" : ""}${body}]`;
+      i = j;
+    } else out += quote(c);
+  }
+  if (depth > 0) return undefined;
+  try {
+    return new RegExp(`^${out}$`, "u");
+  } catch {
+    return undefined;
+  }
+}
+
+/** Argo CD's `globMatch` for window scopes; an invalid pattern matches nothing. */
+export function globMatch(pattern: string, value: string): boolean {
+  if (pattern === "*") return true;
+  return globRegExp(pattern)?.test(value) ?? false;
+}
+
+/**
+ * Mirror of Argo CD's `SyncWindows.Matches`: the windows of a project that
+ * apply to one app, checked in order apps, clusters (destination name or
+ * server), namespaces. With OR (the default) any set scope that matches is
+ * enough; with `andOperator` every set scope must match. A window with no
+ * scope applies to no app.
+ */
+export function windowsForApp(
+  windows: SyncWindow[],
+  app: WindowTarget,
+): SyncWindow[] {
+  const dst = app.destination ?? {};
+  return windows.filter((w) => {
+    const checks: Array<[string[] | undefined, (pattern: string) => boolean]> =
+      [
+        [w.applications, (p) => globMatch(p, app.name)],
+        [
+          w.clusters,
+          (p) =>
+            (!!dst.name && globMatch(p, dst.name)) ||
+            (!!dst.server && globMatch(p, dst.server)),
+        ],
+        [w.namespaces, (p) => globMatch(p, dst.namespace ?? "")],
+      ];
+    const set = checks.filter(([patterns]) => patterns?.length);
+    if (set.length === 0) return false;
+    const matches = ([patterns, match]: (typeof checks)[number]) =>
+      (patterns ?? []).some(match);
+    return w.andOperator ? set.every(matches) : set.some(matches);
+  });
 }
 
 interface CronField {

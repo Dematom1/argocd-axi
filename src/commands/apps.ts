@@ -4,7 +4,7 @@ import { parseAllDocuments, stringify } from "yaml";
 import { argocdJson, runArgocd } from "../argocd.js";
 import { loadConfig } from "../config.js";
 import { attributionArgs, evaluateWriteGate } from "../gate.js";
-import type { SyncWindow } from "../windows.js";
+import { windowsForApp, type SyncWindow } from "../windows.js";
 import {
   CONTEXT_FLAG,
   getBool,
@@ -1577,6 +1577,7 @@ export const APPS_SYNC_SPEC: CommandSpec = {
     "With --resource, synced selections that do not need pruning are skipped; if all selections are synced, nothing is submitted",
     "An existing operation is reported as already running (exit 0), including a concurrent submission race",
     "Never prunes unless --prune is given; requires the context in writable-contexts to execute",
+    "The preview lists only the project sync windows that apply to this app, matched like Argo CD by app name, destination cluster and namespace",
   ],
 };
 
@@ -1693,7 +1694,15 @@ export async function appsSync(args: string[]): Promise<string> {
       [project, "-o", "json"],
       options,
     )) ?? [];
-  const preview = [diff, encodeObject({ syncWindows: windows })];
+  const preview = [
+    diff,
+    encodeObject({
+      syncWindows: windowsForApp(windows, {
+        name,
+        destination: app.spec?.destination,
+      }),
+    }),
+  ];
   if (!confirm)
     return finishWrite(gate, preview, [
       "No changes made; add --confirm to sync",

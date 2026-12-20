@@ -4,6 +4,9 @@ import {
   parseGoDuration,
   syncVerdict,
   windowState,
+  windowsForApp,
+  type SyncWindow,
+  type WindowTarget,
 } from "../src/windows.js";
 
 const at = (iso: string) => Date.parse(iso);
@@ -223,5 +226,80 @@ describe("sync verdict (CanSync)", () => {
         now,
       ),
     ).toMatchObject({ automated: "allowed" });
+  });
+});
+
+/**
+ * Intent: the `apps sync` preview showed a deny window scoped to another app
+ * (seen on Argo CD 3.3.6). Expected values follow Argo CD 3.3.6
+ * `SyncWindows.Matches` and gobwas/glob, which compiles its scope patterns.
+ */
+describe("windows that apply to an app (Matches)", () => {
+  const guestbook = {
+    name: "guestbook",
+    destination: {
+      server: "https://kubernetes.default.svc",
+      namespace: "guestbook",
+    },
+  };
+  const deny = { kind: "deny", schedule: "* * * * *", duration: "1h" };
+  const applies = (window: SyncWindow, app: WindowTarget = guestbook) =>
+    windowsForApp([window], app).length === 1;
+
+  it("keeps a window scoped to the app and drops one scoped to another app", () => {
+    const own = { ...deny, applications: ["guestbook"] };
+    const other = { ...deny, applications: ["blocked"] };
+    expect(windowsForApp([other, own], guestbook)).toEqual([own]);
+  });
+
+  it("applies a window with no scope to no app", () => {
+    expect(applies(deny)).toBe(false);
+  });
+
+  it("matches clusters by destination name or server, and namespaces", () => {
+    expect(
+      applies({ ...deny, clusters: ["https://kubernetes.default.svc"] }),
+    ).toBe(true);
+    expect(
+      applies(
+        { ...deny, clusters: ["in-cluster"] },
+        { name: "guestbook", destination: { name: "in-cluster" } },
+      ),
+    ).toBe(true);
+    expect(applies({ ...deny, clusters: ["in-cluster"] })).toBe(false);
+    expect(applies({ ...deny, namespaces: ["guestbook"] })).toBe(true);
+    expect(applies({ ...deny, namespaces: ["payments"] })).toBe(false);
+  });
+
+  it("needs any set scope by default and every set scope with andOperator", () => {
+    const mixed = {
+      ...deny,
+      applications: ["blocked"],
+      namespaces: ["guestbook"],
+    };
+    expect(applies(mixed)).toBe(true);
+    expect(applies({ ...mixed, andOperator: true })).toBe(false);
+    expect(
+      applies({
+        ...deny,
+        applications: ["guestbook"],
+        namespaces: ["guestbook"],
+        andOperator: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("matches glob patterns as gobwas/glob does", () => {
+    const app = (applications: string[]) => applies({ ...deny, applications });
+    expect(app(["*"])).toBe(true);
+    expect(app(["guest*"])).toBe(true);
+    expect(app(["guest"])).toBe(false);
+    expect(app(["guestboo?"])).toBe(true);
+    expect(app(["{payments,guestbook}"])).toBe(true);
+    expect(app(["[f-h]uestbook"])).toBe(true);
+    expect(app(["[!g]uestbook"])).toBe(false);
+    expect(app(["guest[b-]ook"])).toBe(false);
+    expect(app(["{guestbook"])).toBe(false);
+    expect(applies({ ...deny, clusters: ["https://*.svc"] })).toBe(true);
   });
 });

@@ -97,6 +97,30 @@ describe("recorded from real Argo CD 3.3.6", () => {
     expect(stdout).toContain("manual: blocked");
   });
 
+  // Intent: the sync preview listed project lab's deny window, scoped to app
+  // blocked, when previewing guestbook.
+  it("previews only the sync windows that apply to the app", async () => {
+    const home = makeHome();
+    mkdirSync(join(home, ".config", "argocd-axi"), { recursive: true });
+    writeFileSync(
+      join(home, ".config", "argocd-axi", "config"),
+      'writable-contexts: ["prod"]',
+    );
+    const preview = (app: string) =>
+      runCli(["apps", "sync", app, "--context", "prod"], {
+        home,
+        scenario: liveScenario(reads),
+      });
+    const guestbook = await preview("guestbook");
+    expect(guestbook.exitCode).toBe(0);
+    expect(guestbook.stdout).toContain("syncWindows: []");
+    expect(guestbook.stdout).not.toContain("applications[1]: blocked");
+    const blocked = await preview("blocked");
+    expect(blocked.exitCode).toBe(0);
+    expect(blocked.stdout).toContain("syncWindows[1]:");
+    expect(blocked.stdout).toContain("applications[1]: blocked");
+  });
+
   it("keeps the server's reason when a sync window blocks a sync", async () => {
     const home = makeHome();
     mkdirSync(join(home, ".config", "argocd-axi"), { recursive: true });
