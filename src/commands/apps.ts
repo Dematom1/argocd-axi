@@ -1697,8 +1697,9 @@ export async function appsSync(args: string[]): Promise<string> {
   const preview = [
     diff,
     encodeObject({
+      // Argo CD matches metadata.name; the argument may be namespace/name.
       syncWindows: windowsForApp(windows, {
-        name,
+        name: appName(app),
         destination: app.spec?.destination,
       }),
     }),

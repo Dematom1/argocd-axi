@@ -115,10 +115,27 @@ describe("recorded from real Argo CD 3.3.6", () => {
     expect(guestbook.exitCode).toBe(0);
     expect(guestbook.stdout).toContain("syncWindows: []");
     expect(guestbook.stdout).not.toContain("applications[1]: blocked");
-    const blocked = await preview("blocked");
-    expect(blocked.exitCode).toBe(0);
-    expect(blocked.stdout).toContain("syncWindows[1]:");
-    expect(blocked.stdout).toContain("applications[1]: blocked");
+    // Apps in other namespaces are addressed as namespace/name, but Argo CD
+    // matches the window against metadata.name alone.
+    for (const app of ["blocked", "argocd/blocked"]) {
+      const blocked = await runCli(["apps", "sync", app, "--context", "prod"], {
+        home,
+        scenario: liveScenario([
+          ...reads,
+          {
+            argv: ["app", "get", "argocd/blocked"],
+            stdoutFile: live("app-blocked.json"),
+          },
+          {
+            argv: ["app", "diff", "argocd/blocked"],
+            stdoutFile: live("diff-guestbook.txt"),
+          },
+        ]),
+      });
+      expect(blocked.exitCode, app).toBe(0);
+      expect(blocked.stdout, app).toContain("syncWindows[1]:");
+      expect(blocked.stdout, app).toContain("applications[1]: blocked");
+    }
   });
 
   it("keeps the server's reason when a sync window blocks a sync", async () => {
