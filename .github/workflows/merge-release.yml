@@ -56,23 +56,24 @@ jobs:
               pr.head.ref.startsWith('release-please--') &&
               /^chore\(main\): release(?:\s|$)/.test(pr.title) &&
               pr.user.type === 'Bot' && pr.user.login === process.env.RELEASE_AUTHOR;
-            // A release PR that sat unmergeable for over a week must turn the run
-            // red: a green run that merged nothing hid a blocked release for weeks.
-            const STALE_DAYS = 7;
-            const hold = async (pr, message) => {
+            // The run happens once a month, so a release PR that cannot merge
+            // must turn it red at once; a green run that merged nothing hid a
+            // blocked release for weeks.
+            const hold = async message => {
               await report(message);
-              const days = (Date.now() - Date.parse(pr.created_at)) / 86_400_000;
-              if (days > STALE_DAYS) {
-                core.setFailed(`Release PR #${pr.number} has been open ${Math.floor(days)} days and cannot merge: ${message}`);
-              }
+              core.setFailed(message);
             };
             try {
               const prs = await github.paginate(github.rest.pulls.list, {
                 ...repo, state: 'open', base: 'main', per_page: 100,
               });
               const candidates = prs.filter(eligible);
-              if (candidates.length !== 1) {
-                await report(`No merge: found ${candidates.length} matching release App PRs; exactly one is required.`);
+              if (candidates.length === 0) {
+                await report('No merge: no release App PR is open.');
+                return;
+              }
+              if (candidates.length > 1) {
+                await hold(`No merge: found ${candidates.length} matching release App PRs; exactly one is required.`);
                 return;
               }
               const number = candidates[0].number;
@@ -90,7 +91,7 @@ jobs:
               });
               const statuses = combined.statuses;
               if (combined.total_count > statuses.length) {
-                await hold(pr, `No merge for ${pr.html_url} at ${sha}: commit status results are incomplete (${statuses.length}/${combined.total_count}).`);
+                await hold(`No merge for ${pr.html_url} at ${sha}: commit status results are incomplete (${statuses.length}/${combined.total_count}).`);
                 return;
               }
               // GitHub treats neutral/skipped checks as passing (the release
@@ -99,7 +100,7 @@ jobs:
                 !['success', 'neutral', 'skipped'].includes(check.conclusion));
               const badStatuses = statuses.filter(status => status.state !== 'success');
               if (checks.length + statuses.length === 0 || badChecks.length || badStatuses.length) {
-                await hold(pr, `No merge for ${pr.html_url} at ${sha}: checks missing, pending or failing.\n` +
+                await hold(`No merge for ${pr.html_url} at ${sha}: checks missing, pending or failing.\n` +
                   [...badChecks.map(c => `${c.name}: ${c.status}/${c.conclusion}`),
                     ...badStatuses.map(s => `${s.context}: ${s.state}`)].join('\n'));
                 return;
@@ -112,7 +113,7 @@ jobs:
                 return;
               }
               if (current.mergeable !== true || current.mergeable_state !== 'clean') {
-                await hold(pr, `No merge for ${pr.html_url} at ${sha}: GitHub mergeable=${current.mergeable}, mergeable_state=${current.mergeable_state}; required checks may be missing or repository rules may block merging.`);
+                await hold(`No merge for ${pr.html_url} at ${sha}: GitHub mergeable=${current.mergeable}, mergeable_state=${current.mergeable_state}; required checks may be missing or repository rules may block merging.`);
                 return;
               }
               if (process.env.DRY_RUN !== 'false') {
