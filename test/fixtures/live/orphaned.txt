@@ -1,0 +1,2 @@
+GROUP  KIND       NAMESPACE  NAME   ORPHANED
+       ConfigMap  guestbook  stray  Yes

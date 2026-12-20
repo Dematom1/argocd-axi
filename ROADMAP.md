@@ -27,11 +27,13 @@ The gate is built in `src/gate.ts`, with its allowlist loaded from
 5. **Idempotent.** Asking for a state that already exists (syncing an app
    that is already synced to the target revision, terminating when nothing
    runs) is a no-op with exit 0. Exit 1 only when the intent cannot be met:
-   permission denied (`FORBIDDEN`), a sync window is closed
-   (`SYNC_WINDOW_BLOCKED`), auto-sync blocks a rollback.
+   permission denied (`FORBIDDEN`), a sync window is closed (`REFUSED`,
+   carrying the server's "blocked by sync window" reason), auto-sync blocks a
+   rollback.
 6. **Attributed.** Every sync carries `--info initiated-by=argocd-axi`, so
-   the app's audit trail shows agent syncs. Whether `--info` is accepted
-   under restricted RBAC is checked in the first real verification pass.
+   the app's audit trail shows agent syncs. Verified against Argo CD 3.3.6:
+   an account limited to `get` and `sync` on one app may pass `--info`, and
+   the server records it on the operation.
 7. **Bounded.** A write that waits does so for about 120 seconds (`--timeout`)
    and then returns the current operation state with a hint to wait again.
    Nothing streams.
@@ -43,20 +45,32 @@ Everything else that writes (app create, set, patch, edit and delete,
 resource patch and delete, project, repository, cluster, certificate and GPG
 changes, credential and token commands, `admin`) stays refused.
 
-## Before output shapes lock: a real verification pass
+## Real verification pass
 
-All tests run against a fake `argocd` with recorded fixtures. Before the
-output shapes are considered stable, one pass against a real, disposable
-Argo CD (a local kind or k3d cluster) checks what the fixtures could not:
+Unit tests run against a fake `argocd` with recorded fixtures. The first
+real pass ran against a disposable Argo CD 3.3.6 on kind and found:
 
-- the JSON field coverage of `app get -o json` and `app list -o json`;
-- the text layout of `app diff` section headers and the `app resources
---orphaned` table;
-- the JSON shape of `app actions list -o json` and `proj windows list -o json`;
-- how argocd reports sync-window blocks and expired sessions;
-- `--info` under restricted RBAC.
+- `app get -o json` and `app list -o json` carry every field the CLI reads;
+- `app diff` section headers (`===== group/Kind namespace/name ======`) and
+  the `app resources --orphaned` table match the fixtures;
+- `app actions list -o json` and `proj windows list -o json` match, except
+  that a window with `manualSync: false` omits the key and may omit
+  `timeZone`; the CLI already treats both as absent;
+- a sync blocked by a window fails with gRPC `PermissionDenied` ("cannot
+  sync: blocked by sync window"), an expired token with `Unauthenticated`
+  ("token is expired"); the CLI maps them to `REFUSED` and `AUTH_EXPIRED`;
+- `--info initiated-by=argocd-axi` is accepted under restricted RBAC.
 
-Each such pass is a separate task that asks the maintainer first.
+The fixtures recorded there live in `test/fixtures/live/` (`ARGOCD_VERSION` names the release) and are
+exercised by `test/live-fixtures.test.ts`.
+
+The pass repeats quarterly, and after any Argo CD release the CLI claims to
+support, with `node test/live-lab.mjs --version <tag> --record` (see
+CONTRIBUTING.md). It leases or creates a kind cluster, installs Argo CD,
+checks the five items above, rewrites the fixtures in place and deletes the
+cluster. Times and counters are normalized, so an unchanged server leaves no
+diff; a changed fixture is the signal to review the output shapes, and
+`test/live-fixtures.test.ts` then runs against the new output.
 
 ## Tuning once instance facts are known
 
