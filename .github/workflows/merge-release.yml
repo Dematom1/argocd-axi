@@ -94,8 +94,7 @@ jobs:
                 await hold(`No merge for ${pr.html_url} at ${sha}: commit status results are incomplete (${statuses.length}/${combined.total_count}).`);
                 return;
               }
-              // GitHub treats neutral/skipped checks as passing (the release
-              // App's no-mistakes attestation check is intentionally skipped).
+              // GitHub treats neutral/skipped checks as passing.
               const badChecks = checks.filter(check => check.status !== 'completed' ||
                 !['success', 'neutral', 'skipped'].includes(check.conclusion));
               const badStatuses = statuses.filter(status => status.state !== 'success');

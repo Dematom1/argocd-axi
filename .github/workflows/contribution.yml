@@ -1,7 +1,7 @@
 name: Contribution
 
-# Thin caller of the shared contribution checks (title, no-mistakes,
-# generated files). This repository hosts the shared workflow, so it calls it
+# Thin caller of the shared contribution checks (title, generated
+# files). This repository hosts the shared workflow, so it calls it
 # locally; sibling tools pin it by commit SHA. The caller owns events and
 # concurrency. Title and body edits rerun only these cheap checks, never CI.
 

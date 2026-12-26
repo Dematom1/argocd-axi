@@ -1,8 +1,8 @@
 name: Contribution checks
 
 # Shared implementation of the cheap pull request policy checks for the AXI
-# tools: conventional title, no-mistakes attestation, and generated-file
-# protection. Each tool calls it from a thin `contribution.yml` that owns the
+# tools: conventional title and generated-file protection. Each tool calls
+# it from a thin `contribution.yml` that owns the
 # pull_request events and concurrency; sibling tools pin it by commit SHA.
 #
 # Every job reads live PR metadata through the API and never checks out or
@@ -59,7 +59,7 @@ jobs:
             const release = reasons.length === 0;
             core.setOutput('release', String(release));
             const verdict = release
-              ? `PR #${pull_number} is the release App's PR (${login}); the no-mistakes and generated-file checks report an exemption, not a validation.`
+              ? `PR #${pull_number} is the release App's PR (${login}); the generated-file check reports an exemption, not a validation.`
               : `PR #${pull_number} is not exempt as a release PR: ${reasons.join('; ')}.`;
             core.info(verdict);
             await core.summary.addHeading('Release PR identity').addRaw(verdict).write();
@@ -77,29 +77,6 @@ jobs:
             if (!pattern.test(pr.title)) {
               core.setFailed(`PR title must use an allowed conventional commit format: ${pr.title}`);
             }
-
-  no-mistakes:
-    name: PR must be raised via no-mistakes
-    needs: classify
-    # always(): a failed classification must fail this check, not skip it.
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require a release PR classification
-        if: ${{ needs.classify.result != 'success' }}
-        env:
-          RESULT: ${{ needs.classify.result }}
-        run: |
-          echo "::error::Release PR identity did not complete ($RESULT); refusing to judge this PR."
-          exit 1
-      - name: Report release App exemption
-        if: ${{ needs.classify.outputs.release == 'true' }}
-        run: echo "Exempt - release App PR. no-mistakes did not run; this is not contributor validation." | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Verify no-mistakes signature and pipeline attestation in PR body
-        if: ${{ needs.classify.outputs.release == 'false' }}
-        uses: kunchenguid/no-mistakes/.github/actions/require-no-mistakes@5732d1ed88a1572fa6115d6ede5d69bfec097946 # v1.106.1
-        with:
-          exempt-authors: dependabot[bot]
 
   generated-files:
     name: Generated files must not be hand-edited
