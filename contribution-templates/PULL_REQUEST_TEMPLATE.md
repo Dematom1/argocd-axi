@@ -1,5 +1,5 @@
 <!--
-Raise this pull request through no-mistakes (see CONTRIBUTING.md). Keep the Pipeline, Intent and evidence sections it generates intact; the required check reads them. Fill in the sections below without pasting model transcripts.
+Fill in the sections below (see CONTRIBUTING.md) without pasting model transcripts.
 -->
 
 ## Accepted issue
