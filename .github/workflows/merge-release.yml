@@ -39,7 +39,7 @@ jobs:
           permission-pull-requests: write
 
       # v8.0.0. No checkout: sibling callers execute this pinned workflow's code.
-      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           RELEASE_TOKEN: ${{ steps.app.outputs.token }}
           RELEASE_AUTHOR: ${{ steps.app.outputs.app-slug }}[bot]
