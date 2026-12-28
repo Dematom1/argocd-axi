@@ -52,8 +52,8 @@ runs:
             pr.head.ref.startsWith('release-please--') &&
             /^chore\(main\): release(?:\s|$)/.test(pr.title) &&
             pr.user.type === 'Bot' && pr.user.login === process.env.RELEASE_AUTHOR;
-          // The run happens once a month, so a release PR that cannot merge
-          // must turn it red at once; a green run that merged nothing hid a
+          // Callers run this weeks apart, so a release PR that cannot merge must
+          // turn the run red at once; a green run that merged nothing hid a
           // blocked release for weeks.
           const hold = async message => {
             await report(message);
