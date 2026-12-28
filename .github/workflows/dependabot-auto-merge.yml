@@ -2,6 +2,9 @@ name: Dependabot auto-merge
 
 # Patch and minor Dependabot updates merge themselves once every required
 # check is green; majors wait for the maintainer (CONTRIBUTING.md, "Merge").
+# The step allows only semver-minor and semver-patch: fetch-metadata leaves
+# update-type empty for updates it cannot classify, such as a bump from one
+# commit SHA pin to another, and those must wait for the maintainer too.
 # This only enables GitHub auto-merge: the ruleset still decides when the pull
 # request may merge, so a red or missing required check keeps it open.
 
@@ -25,7 +28,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Enable auto-merge
-        if: ${{ steps.metadata.outputs.update-type != 'version-update:semver-major' }}
+        if: ${{ steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch' }}
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

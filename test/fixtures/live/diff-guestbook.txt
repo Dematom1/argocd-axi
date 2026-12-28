@@ -1,0 +1,6 @@
+
+===== apps/Deployment guestbook/guestbook-ui ======
+107c107
+<   replicas: 3
+---
+>   replicas: 1

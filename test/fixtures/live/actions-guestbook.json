@@ -1,0 +1,30 @@
+[
+  {
+    "Group": "apps",
+    "Kind": "Deployment",
+    "Name": "guestbook-ui",
+    "Action": "pause",
+    "Disabled": false
+  },
+  {
+    "Group": "apps",
+    "Kind": "Deployment",
+    "Name": "guestbook-ui",
+    "Action": "restart",
+    "Disabled": false
+  },
+  {
+    "Group": "apps",
+    "Kind": "Deployment",
+    "Name": "guestbook-ui",
+    "Action": "resume",
+    "Disabled": true
+  },
+  {
+    "Group": "apps",
+    "Kind": "Deployment",
+    "Name": "guestbook-ui",
+    "Action": "scale",
+    "Disabled": false
+  }
+]

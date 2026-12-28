@@ -1,0 +1,13 @@
+name: Shared rules
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  # Same gate as the full suite in ci.yml: the checker can run a script that a
+  # pull request's own settings name, so outside pull requests wait for full-ci.
+  shared-rules:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+    uses: Dematom1/oss-workflows/.github/workflows/shared-rules.yml@f5ac4c1068471341fa7a9968d1d0065888b57eef # main

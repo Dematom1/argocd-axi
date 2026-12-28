@@ -14,7 +14,196 @@ export interface SyncWindow {
   clusters?: string[];
   manualSync?: boolean;
   timeZone?: string;
+  /** Argo CD's `andOperator`: an app must match every scope that is set. */
+  andOperator?: boolean;
   description?: string;
+}
+
+/** The fields of an Application that decide which project windows apply. */
+export interface WindowTarget {
+  name: string;
+  destination?: { server?: string; name?: string; namespace?: string };
+}
+
+type CharTest = (c: string) => boolean;
+type GlobItem = CharTest | "any" | GlobItem[][];
+
+const anyChar: CharTest = () => true;
+
+/**
+ * Parse a pattern the way github.com/gobwas/glob v0.2.3 (the version Argo CD
+ * 3.3.6 uses) lexes it with no separators: `*` and `**` match anything, `?`
+ * one character, `[abc]`, `[!abc]` and `[a-z]` a class, `{a,b}` alternatives,
+ * `\` escapes. `,` and `}` are literal outside braces, braces still open at
+ * the end close there, and a trailing `\` is dropped. Returns undefined for a
+ * pattern gobwas refuses to compile.
+ */
+function parseGlob(pattern: string): GlobItem[] | undefined {
+  const chars = [...pattern];
+  let i = 0;
+  // Each open brace holds its finished alternatives and the sequence it sits in.
+  const stack: Array<{ options: GlobItem[][]; current: GlobItem[] }> = [];
+  let current: GlobItem[] = [];
+  while (i < chars.length) {
+    const c = chars[i++] as string;
+    if (c === "\\") {
+      if (i < chars.length) {
+        const literal = chars[i++] as string;
+        current.push((x) => x === literal);
+      }
+    } else if (c === "*") current.push("any");
+    else if (c === "?") current.push(anyChar);
+    else if (c === "{") {
+      stack.push({ options: [], current });
+      current = [];
+    } else if (c === "," && stack.length > 0) {
+      (stack[stack.length - 1] as { options: GlobItem[][] }).options.push(
+        current,
+      );
+      current = [];
+    } else if (c === "}" && stack.length > 0) {
+      const open = stack.pop() as {
+        options: GlobItem[][];
+        current: GlobItem[];
+      };
+      open.options.push(current);
+      current = open.current;
+      current.push(open.options);
+    } else if (c === "[") {
+      const not = chars[i] === "!";
+      if (not) i++;
+      let test: CharTest;
+      if (chars[i + 1] === "-" && i < chars.length) {
+        const lo = chars[i] as string;
+        const hi = chars[i + 2];
+        if (hi === undefined || chars[i + 3] !== "]") return undefined;
+        test = (x) => x >= lo && x <= hi;
+        i += 4;
+      } else {
+        const set = new Set<string>();
+        for (; i < chars.length && chars[i] !== "]"; i++) {
+          if (chars[i] === "\\") i++;
+          if (i < chars.length) set.add(chars[i] as string);
+        }
+        if (chars[i] !== "]" || set.size === 0) return undefined;
+        test = (x) => set.has(x);
+        i++;
+      }
+      current.push(not ? (x) => !test(x) : test);
+    } else current.push((x) => x === c);
+  }
+  while (stack.length > 0) {
+    const open = stack.pop() as { options: GlobItem[][]; current: GlobItem[] };
+    open.options.push(current);
+    current = open.current;
+    current.push(open.options);
+  }
+  return current;
+}
+
+/** A state steps on a character that passes `test`, or moves freely to `next`. */
+interface GlobState {
+  test?: CharTest;
+  next: number[];
+}
+
+/**
+ * Compile to a Thompson automaton so matching costs at most states x length;
+ * a backtracking regex can take exponential time on patterns like `*a*a*a*b`.
+ */
+function compileGlob(items: GlobItem[]): {
+  states: GlobState[];
+  start: number;
+} {
+  // State 0 is the accepting state.
+  const states: GlobState[] = [{ next: [] }];
+  const add = (state: GlobState) => states.push(state) - 1;
+  const sequence = (seq: GlobItem[], next: number): number => {
+    for (let k = seq.length - 1; k >= 0; k--) {
+      const item = seq[k] as GlobItem;
+      if (item === "any") {
+        const loop = add({ next: [] });
+        const step = add({ test: anyChar, next: [loop] });
+        (states[loop] as GlobState).next = [step, next];
+        next = loop;
+      } else if (typeof item === "function") {
+        next = add({ test: item, next: [next] });
+      } else {
+        const target = next;
+        next = add({ next: item.map((option) => sequence(option, target)) });
+      }
+    }
+    return next;
+  };
+  return { states, start: sequence(items, 0) };
+}
+
+function globAccepts(
+  { states, start }: { states: GlobState[]; start: number },
+  value: string,
+): boolean {
+  const closure = (from: number[]): Set<number> => {
+    const seen = new Set<number>();
+    const pending = [...from];
+    while (pending.length > 0) {
+      const id = pending.pop() as number;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const state = states[id] as GlobState;
+      if (!state.test) pending.push(...state.next);
+    }
+    return seen;
+  };
+  let active = closure([start]);
+  for (const c of value) {
+    const moved: number[] = [];
+    for (const id of active) {
+      const state = states[id] as GlobState;
+      if (state.test?.(c)) moved.push(...state.next);
+    }
+    active = closure(moved);
+    if (active.size === 0) return false;
+  }
+  return active.has(0);
+}
+
+/** Argo CD's `globMatch` for window scopes; an invalid pattern matches nothing. */
+export function globMatch(pattern: string, value: string): boolean {
+  if (pattern === "*") return true;
+  const items = parseGlob(pattern);
+  return items !== undefined && globAccepts(compileGlob(items), value);
+}
+
+/**
+ * Mirror of Argo CD's `SyncWindows.Matches`: the windows of a project that
+ * apply to one app, checked in order apps, clusters (destination name or
+ * server), namespaces. With OR (the default) any set scope that matches is
+ * enough; with `andOperator` every set scope must match. A window with no
+ * scope applies to no app.
+ */
+export function windowsForApp(
+  windows: SyncWindow[],
+  app: WindowTarget,
+): SyncWindow[] {
+  const dst = app.destination ?? {};
+  return windows.filter((w) => {
+    const checks: Array<[string[] | undefined, (pattern: string) => boolean]> =
+      [
+        [w.applications, (p) => globMatch(p, app.name)],
+        [
+          w.clusters,
+          (p) =>
+            (!!dst.name && globMatch(p, dst.name)) ||
+            (!!dst.server && globMatch(p, dst.server)),
+        ],
+        [w.namespaces, (p) => globMatch(p, dst.namespace ?? "")],
+      ];
+    const set = checks.filter(([patterns]) => patterns?.length);
+    if (set.length === 0) return false;
+    const matches = ([patterns, match]: (typeof checks)[number]) =>
+      (patterns ?? []).some(match);
+    return w.andOperator ? set.every(matches) : set.some(matches);
+  });
 }
 
 interface CronField {

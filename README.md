@@ -394,6 +394,11 @@ be evaluated, the verdict is `unknown` and names that window. The verdict assume
 every window applies; check each window's apps, namespaces and clusters for a
 specific app.
 
+The `apps sync` preview lists only the project's windows that apply to that
+app, matched the way Argo CD does: by app name, destination cluster (name or
+server) and destination namespace, with glob patterns, and with every set scope
+required when a window uses `andOperator`.
+
 ## Output and exit codes
 
 - Output is TOON on stdout, errors included: `error`, `code`, and `help` with
