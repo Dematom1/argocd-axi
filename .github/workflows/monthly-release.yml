@@ -33,7 +33,12 @@ jobs:
         run: |
           set -eu
           day="$(date -u +%d)"
-          if [ "$EVENT" = schedule ] && [ "$((10#$day))" -gt 7 ]; then
+          # Actions compares strings without regard to case, so the jobs'
+          # github.ref conditions alone would admit a branch named Main.
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Releases merge only from main, not $GITHUB_REF."
+          elif [ "$EVENT" = schedule ] && [ "$((10#$day))" -gt 7 ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "Day $day is not in the first week of the month; nothing to do."
           else
@@ -66,7 +71,7 @@ jobs:
     if: >-
       needs.gate.outputs.run == 'true' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && !inputs.dry-run))
+      (github.event_name == 'workflow_dispatch' && toJSON(inputs.dry-run) == 'false'))
     runs-on: ubuntu-latest
     environment: trusted-main-automation
     concurrency:

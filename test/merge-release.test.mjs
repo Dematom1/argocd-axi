@@ -1,10 +1,17 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { parse } from "yaml";
 import { expect, test, vi } from "vitest";
 
 const read = (file) =>
   readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+
+// Intent: the release key switch keeps dry-run safety, release identity, checks,
+// the exact-head merge and a red run on a blocked release, and lets no pull
+// request, tag or branch run reach the key.
 
 // Execute the actual shared action body, without a checkout of caller code.
 const action = parse(read(".github/actions/merge-release/action.yml"));
@@ -94,8 +101,6 @@ async function execute({
   return { merge, summary: summary.join("\n"), failed, github };
 }
 
-// Intent (release switch): the merge stays bound to the exact inspected head and
-// uses the App token, not the job's read token.
 test("squashes only the exact reviewed release head using the release App", async () => {
   const result = await execute();
   expect(result.merge).toHaveBeenCalledExactlyOnceWith(
@@ -122,7 +127,6 @@ test("squashes only the exact reviewed release head using the release App", asyn
 
 const failing = { name: "CI", status: "completed", conclusion: "failure" };
 
-// Intent (release switch): a blocked eligible release turns the run red.
 test.each([
   { prs: [release, release] },
   { current: { ...release, state: "closed" } },
@@ -310,59 +314,173 @@ const workflows = new Map(
   ]),
 );
 
-// Intent (release switch): no pull request, tag or branch run, and no dry run,
-// reaches the release App key.
+// The conditions and inputs use only syntax JavaScript evaluates the same way,
+// once dashed names are indexed.
+const evaluate = (expression, context) =>
+  runInNewContext(
+    expression
+      .replace(/^\$\{\{|\}\}$/g, "")
+      .replace(/\.([a-z_]+(?:-[a-z_]+)+)/gi, '["$1"]'),
+    { toJSON: JSON.stringify, cancelled: () => false, ...context },
+  );
+const interpolate = (text, context) =>
+  text.replace(/\$\{\{(.*?)\}\}/g, (_, expression) =>
+    evaluate(expression, context),
+  );
+
+// The gate's own shell, run as the runner would. A dispatch keeps the answer
+// independent of today's date.
+function gate(ref) {
+  const [step] = workflows.get("monthly-release.yml").jobs.gate.steps;
+  const directory = mkdtempSync(join(tmpdir(), "release-gate-"));
+  try {
+    const output = join(directory, "output");
+    execFileSync("bash", ["-c", step.run], {
+      env: {
+        PATH: process.env.PATH,
+        EVENT: "workflow_dispatch",
+        GITHUB_REF: ref,
+        GITHUB_OUTPUT: output,
+      },
+    });
+    return readFileSync(output, "utf8").match(/^run=(.*)$/m)[1];
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 test("only a real merge on main reaches the keyed job", () => {
   const { preview, release: merge } = workflows.get("monthly-release.yml").jobs;
-  const runs = (job, ref, event, dryRun) =>
-    // The conditions use only operators JavaScript evaluates the same way here.
-    runInNewContext(job.if.replaceAll("inputs.dry-run", 'inputs["dry-run"]'), {
-      needs: { gate: { outputs: { run: "true" } } },
-      github: { ref, event_name: event },
-      inputs: { "dry-run": dryRun },
-    });
-  const refs = [
+  const reached = [];
+  for (const ref of [
     "refs/heads/main",
+    "refs/heads/Main",
     "refs/heads/next",
     "refs/tags/v1.0.0",
     "refs/pull/7/merge",
-  ];
-  const events = [
-    "schedule",
-    "workflow_dispatch",
-    "push",
-    "pull_request",
-    "pull_request_target",
-    "workflow_run",
-    "repository_dispatch",
-  ];
-  const reached = [];
-  for (const ref of refs)
-    for (const event of events)
+  ]) {
+    const run = gate(ref);
+    for (const event of [
+      "schedule",
+      "workflow_dispatch",
+      "push",
+      "pull_request",
+      "pull_request_target",
+      "workflow_run",
+      "repository_dispatch",
+    ])
       for (const dryRun of [true, false, null]) {
-        if (runs(preview, ref, event, dryRun))
-          reached.push(["preview", ref, event, dryRun]);
-        if (runs(merge, ref, event, dryRun))
-          reached.push(["merge", ref, event, dryRun]);
+        const context = {
+          needs: { gate: { outputs: { run } } },
+          // Actions ignores case in ==, and every literal here is lower case.
+          github: { ref: ref.toLowerCase(), event_name: event },
+          inputs: { "dry-run": dryRun },
+        };
+        for (const [job, condition] of [
+          ["preview", preview.if],
+          ["merge", merge.if],
+        ])
+          if (evaluate(condition, context))
+            reached.push([job, ref, event, dryRun]);
       }
+  }
   expect(reached).toEqual([
     ["merge", "refs/heads/main", "schedule", true],
     ["merge", "refs/heads/main", "schedule", false],
     ["merge", "refs/heads/main", "schedule", null],
     ["preview", "refs/heads/main", "workflow_dispatch", true],
     ["merge", "refs/heads/main", "workflow_dispatch", false],
-    ["merge", "refs/heads/main", "workflow_dispatch", null],
   ]);
   expect(merge.environment).toBe("trusted-main-automation");
   expect(preview.environment).toBeUndefined();
   expect(JSON.stringify(preview)).not.toMatch(/secrets|create-github-app-token/);
-  const [dry] = preview.steps.filter((step) => step.with?.["dry-run"]);
-  expect(dry.with["dry-run"]).toBe("true");
 });
 
-// Intent (release switch): the key is read only by the token step of a job in the
-// protected Environment, in a workflow that no pull request or tag can start.
-test("no workflow hands the release App key anywhere else", () => {
+// What one monthly job's action step hands the script, with stand-in values for
+// what only a runner knows.
+function handOff(jobId) {
+  const job = workflows.get("monthly-release.yml").jobs[jobId];
+  const mint = job.steps.find((step) =>
+    step.uses?.startsWith("actions/create-github-app-token@"),
+  );
+  const call = job.steps.find(
+    (step) => step.uses === "./.github/actions/merge-release",
+  );
+  const context = {
+    github: { token: "job-token" },
+    vars: { RELEASE_APP_BOT_LOGIN: release.user.login },
+    steps: mint && {
+      [mint.id]: {
+        outputs: {
+          token: "app-token",
+          "app-slug": release.user.login.replace("[bot]", ""),
+        },
+      },
+    },
+  };
+  const inputs = {};
+  for (const [key, input] of Object.entries(action.inputs))
+    inputs[key] = interpolate(call.with[key] ?? input.default ?? "", context);
+  const [step] = action.runs.steps;
+  const env = {};
+  for (const [key, value] of Object.entries(step.env))
+    env[key] = interpolate(value, { inputs });
+  return {
+    env,
+    readToken: interpolate(step.with["github-token"], { inputs }),
+  };
+}
+
+test.each([
+  ["preview", "", 0],
+  ["release", "Bearer app-token", 1],
+])(
+  "the %s job hands the script its own tokens and mode",
+  async (jobId, authorization, merges) => {
+    const { env, readToken } = handOff(jobId);
+    expect(readToken).toBe("job-token");
+    const result = await execute({
+      dryRun: env.DRY_RUN,
+      token: env.RELEASE_TOKEN,
+      author: env.RELEASE_AUTHOR,
+    });
+    expect(result.failed).not.toHaveBeenCalled();
+    expect(result.merge).toHaveBeenCalledTimes(merges);
+    expect(
+      result.merge.mock.calls[0]?.[1].headers.authorization ?? "",
+    ).toBe(authorization);
+    expect(result.summary).toMatch(merges ? /merged=true/ : /Dry run/);
+  },
+);
+
+test("a tag recovery skips the keyed job and keeps a keyless build", () => {
+  const { jobs } = workflows.get("release-please.yml");
+  const reaches = (job, ref, event) =>
+    Boolean(
+      evaluate(job.if, {
+        github: { ref, event_name: event },
+        needs: { "release-please": { outputs: { release_created: "" } } },
+      }),
+    );
+  for (const [ref, event, keyed, build] of [
+    ["refs/heads/main", "push", true, false],
+    ["refs/heads/main", "schedule", true, false],
+    ["refs/tags/v1.0.0", "workflow_dispatch", false, true],
+  ]) {
+    expect(reaches(jobs["release-please"], ref, event), event).toBe(keyed);
+    expect(reaches(jobs.build, ref, event), event).toBe(build);
+  }
+  for (const job of [jobs.build, jobs.publish]) {
+    expect(job.environment).toBeUndefined();
+    expect(JSON.stringify(job)).not.toMatch(
+      /secrets|create-github-app-token/,
+    );
+  }
+});
+
+// Only literal job-level reads; the infrastructure release gate judges indirect
+// and workflow-level ones.
+test("jobs that name the release App key pass it only to a protected token step", () => {
   const readers = [];
   for (const [file, workflow] of workflows) {
     expect(JSON.stringify(workflow), file).not.toContain('"secrets":"inherit"');
