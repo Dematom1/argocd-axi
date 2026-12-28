@@ -1,0 +1,126 @@
+{
+  "pr": {
+    "base": {
+      "ref": "main"
+    },
+    "draft": false,
+    "head": {
+      "ref": "release-please--branches--main--components--argocd-axi",
+      "repo": {
+        "full_name": "Dematom1/argocd-axi"
+      },
+      "sha": "bb840e03856d7eeb7c0ff88a185ff223d5d90f67"
+    },
+    "html_url": "https://github.com/Dematom1/argocd-axi/pull/66",
+    "mergeable": true,
+    "mergeable_state": "clean",
+    "number": 66,
+    "state": "open",
+    "title": "chore(main): release argocd-axi 0.1.17",
+    "user": {
+      "login": "dematom1-oss-release[bot]",
+      "type": "Bot"
+    }
+  },
+  "checks": [
+    {
+      "conclusion": "success",
+      "name": "Full suite",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "contribution / Generated files must not be hand-edited",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "contribution / Generated files must not be hand-edited",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "check (macos-latest, 24)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "check (macos-latest, 22)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "check (ubuntu-latest, 22)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "check (ubuntu-latest, 24)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Generated files must not be hand-edited",
+      "status": "completed"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "CodeRabbit",
+      "status": "completed"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Enable auto-merge for patch and minor updates",
+      "status": "completed"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Generated files must not be hand-edited",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "shared-rules / Shared rules",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "contribution / PR title",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "contribution / Release PR identity",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "contribution / PR title",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "PR title",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "CI gate",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "PR title",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "contribution / Release PR identity",
+      "status": "completed"
+    }
+  ],
+  "status": {
+    "statuses": [],
+    "total_count": 0
+  }
+}
