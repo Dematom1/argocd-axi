@@ -11,7 +11,7 @@ const read = (file) =>
 
 // Intent: the release key switch keeps dry-run safety, release identity, checks,
 // the exact-head merge and a red run on a blocked release, and lets no pull
-// request, tag or branch run reach the key.
+// request, tag or non-main branch run reach the key.
 
 // Execute the actual shared action body, without a checkout of caller code.
 const action = parse(read(".github/actions/merge-release/action.yml"));
@@ -432,13 +432,19 @@ function handOff(jobId) {
 }
 
 test.each([
-  ["preview", "", 0],
-  ["release", "Bearer app-token", 1],
+  ["preview", "true", "", "", 0],
+  ["release", "false", "app-token", "Bearer app-token", 1],
 ])(
   "the %s job hands the script its own tokens and mode",
-  async (jobId, authorization, merges) => {
+  async (jobId, dryRun, token, authorization, merges) => {
     const { env, readToken } = handOff(jobId);
     expect(readToken).toBe("job-token");
+    // Before execute, whose defaults would stand in for a missing export.
+    expect(env).toEqual({
+      DRY_RUN: dryRun,
+      RELEASE_AUTHOR: release.user.login,
+      RELEASE_TOKEN: token,
+    });
     const result = await execute({
       dryRun: env.DRY_RUN,
       token: env.RELEASE_TOKEN,
