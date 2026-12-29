@@ -34,8 +34,8 @@ jobs:
     outputs:
       release: ${{ steps.classify.outputs.release }}
     steps:
-      # v8.0.0
-      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      # v9.0.0
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         id: classify
         env:
           RELEASE_BOT_LOGIN: ${{ inputs.release-bot-login }}
@@ -68,8 +68,8 @@ jobs:
     name: PR title
     runs-on: ubuntu-latest
     steps:
-      # v8.0.0
-      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      # v9.0.0
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: context.payload.pull_request.number });
@@ -94,10 +94,10 @@ jobs:
       - name: Report release App exemption
         if: ${{ needs.classify.outputs.release == 'true' }}
         run: echo "Exempt - release App PR. release-please owns its generated files." | tee -a "$GITHUB_STEP_SUMMARY"
-      # v8.0.0
+      # v9.0.0
       - name: Check PR does not modify release-please-generated files
         if: ${{ needs.classify.outputs.release == 'false' }}
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
             const repo = context.repo;
