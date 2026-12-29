@@ -22,6 +22,11 @@ const release = reading.pr;
 const sha = release.head.sha;
 const [owner, name] = release.head.repo.full_name.split("/");
 const repo = { owner, repo: name };
+// Compiled once: a context per run keeps thousands of them alive and exhausts
+// the worker's heap in the all-combinations test.
+const merger = runInNewContext(
+  `(async ({ github, core, context, fetch, process }) => { ${script}\n })`,
+);
 
 async function execute({
   prs = [release],
@@ -84,7 +89,7 @@ async function execute({
       async write() {},
     },
   };
-  await runInNewContext(`(async () => { ${script}\n })()`, {
+  await merger({
     github,
     core,
     context: { repo },
@@ -393,7 +398,9 @@ test("only a real merge on main reaches the keyed job", () => {
   ]);
   expect(merge.environment).toBe("trusted-main-automation");
   expect(preview.environment).toBeUndefined();
-  expect(JSON.stringify(preview)).not.toMatch(/secrets|create-github-app-token/);
+  expect(JSON.stringify(preview)).not.toMatch(
+    /secrets|create-github-app-token/,
+  );
 });
 
 // What one monthly job's action step hands the script, with stand-in values for
@@ -452,9 +459,9 @@ test.each([
     });
     expect(result.failed).not.toHaveBeenCalled();
     expect(result.merge).toHaveBeenCalledTimes(merges);
-    expect(
-      result.merge.mock.calls[0]?.[1].headers.authorization ?? "",
-    ).toBe(authorization);
+    expect(result.merge.mock.calls[0]?.[1].headers.authorization ?? "").toBe(
+      authorization,
+    );
     expect(result.summary).toMatch(merges ? /merged=true/ : /Dry run/);
   },
 );
@@ -478,9 +485,7 @@ test("a tag recovery skips the keyed job and keeps a keyless build", () => {
   }
   for (const job of [jobs.build, jobs.publish]) {
     expect(job.environment).toBeUndefined();
-    expect(JSON.stringify(job)).not.toMatch(
-      /secrets|create-github-app-token/,
-    );
+    expect(JSON.stringify(job)).not.toMatch(/secrets|create-github-app-token/);
   }
 });
 
@@ -491,7 +496,9 @@ test("jobs that name the release App key pass it only to a protected token step"
   for (const [file, workflow] of workflows) {
     expect(JSON.stringify(workflow), file).not.toContain('"secrets":"inherit"');
     for (const [id, job] of Object.entries(workflow.jobs)) {
-      const uses = JSON.stringify(job).match(/secrets\.RELEASE_APP_PRIVATE_KEY/g);
+      const uses = JSON.stringify(job).match(
+        /secrets\.RELEASE_APP_PRIVATE_KEY/g,
+      );
       if (!uses) continue;
       const tokenSteps = job.steps.filter(
         (step) =>
@@ -502,8 +509,7 @@ test("jobs that name the release App key pass it only to a protected token step"
       expect(job.environment, `${file} ${id}`).toBe("trusted-main-automation");
       expect(
         Object.keys(workflow.on).filter(
-          (event) =>
-            !["push", "schedule", "workflow_dispatch"].includes(event),
+          (event) => !["push", "schedule", "workflow_dispatch"].includes(event),
         ),
         file,
       ).toEqual([]);
