@@ -22,7 +22,10 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
-    directory: /
+    # "/" does not reach composite actions under .github/actions.
+    directories:
+      - /
+      - /.github/actions/merge-release
     schedule:
       interval: weekly
     commit-message:

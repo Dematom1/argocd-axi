@@ -1,0 +1,136 @@
+name: Merge green release PR
+description: Squash the calling repository's single green release-please PR, or fail saying why not.
+
+# Callers mint the App token in their own job and pass only that: nothing here
+# may see an App private key or check out code. A composite action cannot declare
+# concurrency, so the calling job does.
+inputs:
+  dry-run:
+    description: Inspect eligibility without merging; only "false" merges
+    default: "true"
+  release-author:
+    description: Exact login of the release App's bot user, such as my-release-app[bot]
+    required: true
+  release-token:
+    description: >-
+      Short-lived App token for the calling repository only, with contents and
+      pull requests write. Only for a real merge; leave empty in a dry run.
+    default: ""
+  read-token:
+    description: Token for reading pull requests, check runs and commit statuses
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    # v8.0.0
+    - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      env:
+        RELEASE_TOKEN: ${{ inputs.release-token }}
+        RELEASE_AUTHOR: ${{ inputs.release-author }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      with:
+        github-token: ${{ inputs.read-token }}
+        script: |
+          const repo = context.repo;
+          // An empty login matches no PR, which would read as a month with nothing
+          // to release and hide a blocked one.
+          if (!process.env.RELEASE_AUTHOR) {
+            core.setFailed('release-author is required.');
+            return;
+          }
+          if (process.env.DRY_RUN === 'false' && !process.env.RELEASE_TOKEN) {
+            core.setFailed('release-token is required for a real merge.');
+            return;
+          }
+          const report = async message => {
+            core.info(message);
+            await core.summary.addHeading('Release merge').addRaw(message).write();
+          };
+          const eligible = pr => pr.state === 'open' && !pr.draft &&
+            pr.base.ref === 'main' && pr.head.repo?.full_name === `${repo.owner}/${repo.repo}` &&
+            pr.head.ref.startsWith('release-please--') &&
+            /^chore\(main\): release(?:\s|$)/.test(pr.title) &&
+            pr.user.type === 'Bot' && pr.user.login === process.env.RELEASE_AUTHOR;
+          // Callers run this weeks apart, so a release PR that cannot merge must
+          // turn the run red at once; a green run that merged nothing hid a
+          // blocked release for weeks.
+          const hold = async message => {
+            await report(message);
+            core.setFailed(message);
+          };
+          try {
+            const prs = await github.paginate(github.rest.pulls.list, {
+              ...repo, state: 'open', base: 'main', per_page: 100,
+            });
+            const candidates = prs.filter(eligible);
+            if (candidates.length === 0) {
+              await report('No merge: no release App PR is open.');
+              return;
+            }
+            if (candidates.length > 1) {
+              await hold(`No merge: found ${candidates.length} matching release App PRs; exactly one is required.`);
+              return;
+            }
+            const number = candidates[0].number;
+            const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
+            if (!eligible(pr)) {
+              await hold('No merge: release PR identity changed.');
+              return;
+            }
+            const sha = pr.head.sha;
+            const checks = await github.paginate(github.rest.checks.listForRef, {
+              ...repo, ref: sha, filter: 'latest', per_page: 100,
+            });
+            const { data: combined } = await github.rest.repos.getCombinedStatusForRef({
+              ...repo, ref: sha, per_page: 100,
+            });
+            const statuses = combined.statuses;
+            if (combined.total_count > statuses.length) {
+              await hold(`No merge for ${pr.html_url} at ${sha}: commit status results are incomplete (${statuses.length}/${combined.total_count}).`);
+              return;
+            }
+            // GitHub treats neutral/skipped checks as passing.
+            const badChecks = checks.filter(check => check.status !== 'completed' ||
+              !['success', 'neutral', 'skipped'].includes(check.conclusion));
+            const badStatuses = statuses.filter(status => status.state !== 'success');
+            if (checks.length + statuses.length === 0 || badChecks.length || badStatuses.length) {
+              await hold(`No merge for ${pr.html_url} at ${sha}: checks missing, pending or failing.\n` +
+                [...badChecks.map(c => `${c.name}: ${c.status}/${c.conclusion}`),
+                  ...badStatuses.map(s => `${s.context}: ${s.state}`)].join('\n'));
+              return;
+            }
+            // GitHub enforces required checks (including missing ones), reviews,
+            // rulesets and mergeability. Never bypass or change those policies.
+            const { data: current } = await github.rest.pulls.get({ ...repo, pull_number: number });
+            if (!eligible(current) || current.head.sha !== sha) {
+              await hold('No merge: release PR identity or head changed during check inspection; run again.');
+              return;
+            }
+            if (current.mergeable !== true || current.mergeable_state !== 'clean') {
+              await hold(`No merge for ${pr.html_url} at ${sha}: GitHub mergeable=${current.mergeable}, mergeable_state=${current.mergeable_state}; required checks may be missing or repository rules may block merging.`);
+              return;
+            }
+            if (process.env.DRY_RUN !== 'false') {
+              await report(`Dry run: would squash ${pr.html_url} at ${sha}. No merge requested; App authorization is only proven by an actual merge request.`);
+              return;
+            }
+            // Native fetch avoids Octokit's default-token auth hook overriding
+            // an App token supplied as a per-request header.
+            const response = await fetch(`${process.env.GITHUB_API_URL}/repos/${repo.owner}/${repo.repo}/pulls/${number}/merge`, {
+              method: 'PUT',
+              headers: {
+                authorization: `Bearer ${process.env.RELEASE_TOKEN}`,
+                accept: 'application/vnd.github+json',
+                'content-type': 'application/json',
+                'x-github-api-version': '2022-11-28',
+              },
+              body: JSON.stringify({ sha, merge_method: 'squash' }),
+            });
+            const result = await response.json();
+            await report(`${pr.html_url} at ${sha}: GitHub HTTP ${response.status}; merged=${result.merged}; ${result.message}`);
+            if (!response.ok || !result.merged) core.setFailed(result.message);
+          } catch (error) {
+            await report(`GitHub refusal (${error.status ?? 'unknown'}): ${error.message}`);
+            core.setFailed(error.message);
+          }
