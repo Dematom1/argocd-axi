@@ -79,9 +79,21 @@ runs:
               return;
             }
             const sha = pr.head.sha;
-            const checks = await github.paginate(github.rest.checks.listForRef, {
-              ...repo, ref: sha, filter: 'latest', per_page: 100,
+            // GitHub documents 'latest' by completion time, not start time. An
+            // older run can finish last, and superseded suites can still appear.
+            const runs = await github.paginate(github.rest.checks.listForRef, {
+              ...repo, ref: sha, filter: 'all', per_page: 100,
             });
+            // A queued rerun with no start must block even a completed success.
+            const started = run => run.started_at === null ? Infinity : Date.parse(run.started_at);
+            const newer = (a, b) => started(a) - started(b) || a.id - b.id;
+            const latest = new Map();
+            for (const run of runs) {
+              const key = `${run.app?.slug ?? run.app?.id}/${run.name}`;
+              const previous = latest.get(key);
+              if (!previous || newer(run, previous) > 0) latest.set(key, run);
+            }
+            const checks = [...latest.values()];
             const { data: combined } = await github.rest.repos.getCombinedStatusForRef({
               ...repo, ref: sha, per_page: 100,
             });
@@ -100,8 +112,9 @@ runs:
                   ...badStatuses.map(s => `${s.context}: ${s.state}`)].join('\n'));
               return;
             }
-            // GitHub enforces required checks (including missing ones), reviews,
-            // rulesets and mergeability. Never bypass or change those policies.
+            // The merge API guards the head SHA, not a snapshot of checks. GitHub
+            // enforces required checks, but an optional rerun after our last read
+            // can still change the result without moving the head.
             const { data: current } = await github.rest.pulls.get({ ...repo, pull_number: number });
             if (!eligible(current) || current.head.sha !== sha) {
               await hold('No merge: release PR identity or head changed during check inspection; run again.');
