@@ -340,8 +340,9 @@ function gate(ref) {
   const directory = mkdtempSync(join(tmpdir(), "release-gate-"));
   try {
     const output = join(directory, "output");
-    execFileSync("bash", ["-c", step.run], {
+    execFileSync("bash", ["--noprofile", "--norc", "-c", step.run], {
       env: {
+        HOME: directory,
         PATH: process.env.PATH,
         EVENT: "workflow_dispatch",
         GITHUB_REF: ref,
