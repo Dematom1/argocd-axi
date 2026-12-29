@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.17](https://github.com/Dematom1/argocd-axi/compare/argocd-axi-v0.1.16...argocd-axi-v0.1.17) (2026-12-29)
+
+
+### Features
+
+* improve Argo CD skill onboarding ([#65](https://github.com/Dematom1/argocd-axi/issues/65)) ([89764e9](https://github.com/Dematom1/argocd-axi/commit/89764e9db732800f9c46fe2323758e92f5f3c07d))
+
+
+### Bug Fixes
+
+* **apps:** preview only the sync windows that apply to the app ([b51c513](https://github.com/Dematom1/argocd-axi/commit/b51c5133b1f8597c7271121c3539894252932e3e))
+* **ci:** use the newest run of each release check ([0acb4bc](https://github.com/Dematom1/argocd-axi/commit/0acb4bc289af14d3caa855f93de16511f889191b))
+
 ## [0.1.16](https://github.com/Dematom1/argocd-axi/compare/argocd-axi-v0.1.15...argocd-axi-v0.1.16) (2026-11-11)
 
 
