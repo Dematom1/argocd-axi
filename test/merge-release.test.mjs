@@ -126,8 +126,61 @@ test("squashes only the exact reviewed release head using the release App", asyn
   ).toHaveBeenCalledExactlyOnceWith({ ...repo, ref: sha, per_page: 100 });
   expect(result.github.paginate).toHaveBeenCalledWith(
     "checks",
-    expect.objectContaining({ ref: sha }),
+    expect.objectContaining({ ref: sha, filter: "all" }),
   );
+});
+
+// Release rerun rule: the newest start per app and name decides, even when
+// the older run finishes last. A higher ID only decides simultaneous starts.
+test("the newest run decides even when an older success or failure finishes last", async () => {
+  const original = {
+    id: 2,
+    app: { slug: "github-actions" },
+    name: "Full suite",
+    status: "completed",
+    started_at: "2026-12-29T06:49:30Z",
+    completed_at: "2026-12-29T06:51:24Z",
+  };
+  const overlap = {
+    ...original,
+    id: 1,
+    started_at: "2026-12-29T06:50:00Z",
+    completed_at: "2026-12-29T06:51:00Z",
+  };
+  for (const previous of ["success", "failure", "cancelled"]) {
+    const older = { ...original, conclusion: previous };
+    for (const conclusion of ["success", "failure", "cancelled", null]) {
+      const newer =
+        conclusion === null
+          ? {
+              ...overlap,
+              status: "queued",
+              started_at: null,
+              completed_at: null,
+              conclusion,
+            }
+          : { ...overlap, conclusion };
+      const green = conclusion === "success";
+      const bothGreen = green && previous === "success";
+      for (const [run, allowed] of [
+        [newer, green],
+        [{ ...newer, id: 3 }, green],
+        [{ ...newer, id: 3, started_at: older.started_at }, green],
+        [{ ...newer, app: { slug: "other-ci" } }, bothGreen],
+        [{ ...newer, name: "CI gate" }, bothGreen],
+      ]) {
+        for (const checks of [
+          [older, run],
+          [run, older],
+        ]) {
+          const result = await execute({ checks });
+          const label = JSON.stringify(checks);
+          expect(result.merge.mock.calls.length, label).toBe(allowed ? 1 : 0);
+          expect(result.failed.mock.calls.length, label).toBe(allowed ? 0 : 1);
+        }
+      }
+    }
+  }
 });
 
 const failing = { name: "CI", status: "completed", conclusion: "failure" };
